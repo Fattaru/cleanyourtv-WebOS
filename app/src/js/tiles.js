@@ -8,6 +8,7 @@ function tile(a) {
   }
   if (tiles[a.id]) {
     tiles[a.id]._a = a;
+    tiles[a.id].setAttribute('data-app-name', a.title);
     return a.input ? inputTile(tiles[a.id], a) : tiles[a.id];
   }
   var d = document.createElement('div');
@@ -15,6 +16,7 @@ function tile(a) {
   d._a = a;
   d._iv = a.iv || 0;
   d._it = a.it ? 1 : 0;
+  d.setAttribute('data-app-name', a.title);
   tiles[a.id] = d;
   hit(d);
   if (a.sys) {
@@ -39,6 +41,7 @@ function tile(a) {
   if (!known) i.crossOrigin = 'anonymous';
   i.onload = function () {
     d._iconFailed = false;
+    d.classList.remove('icon-failed');
     if (d._iconFallback) {
       d._iconFallback.remove();
       d._iconFallback = null;
@@ -58,6 +61,7 @@ function tile(a) {
   };
   i.onerror = function () {
     d._iconFailed = true;
+    d.classList.add('icon-failed');
     i.remove();
     if (!d._iconFallback) {
       var t = document.createElement('div');

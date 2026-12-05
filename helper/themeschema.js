@@ -106,6 +106,13 @@ const SCHEMA = [
   ['bar.size', 'int', [40, 100], 64, 'Height of a button, in px.'],
   ['bar.gap', 'int', [4, 40], 16, 'Space between buttons, in px.'],
   [
+    'home.sourcesOnly',
+    'bool',
+    null,
+    false,
+    'Show Live TV, individual inputs and apps as equal tiles in one grid. Hold OK on a tile to edit it.',
+  ],
+  [
     'strip.show',
     'bool',
     null,
@@ -336,6 +343,10 @@ function normalize(raw, id, base, wallDir) {
     if (row[1] === 'file') continue;
     const c = check(row, getPath(raw, row[0]));
     if (c !== undefined) v[/** @type {string} */ (row[0])] = c;
+  }
+  for (const key of ['home.dockApps', 'home.hiddenApps']) {
+    const list = getPath(raw, key);
+    if (Array.isArray(list)) v[key] = list.filter(id => typeof id === 'string' && /^[\w.-]{1,128}$/.test(id)).slice(0, 30);
   }
   const w = getPath(raw, 'effects.wallpaper');
   if (typeof w === 'string' && FILE.test(w)) {
@@ -579,6 +590,7 @@ function resolve(t, accent) {
   const w = v['effects.wallpaper'];
   // glass and scenes: only themes that use them carry these keys, so the replies for every other theme stay as they were
   const attrs = { bar: v['bar.style'], labels, clock: v['clock.layout'], grid: mode, galign: v['grid.align'] };
+  if (v['home.sourcesOnly']) attrs.home = 'sources';
   if (v['clock.style'] === 'glass') attrs.cstyle = 'glass';
   if (v['cards.style'] === 'glass') attrs.cards = 'glass';
   const out = {
@@ -600,6 +612,8 @@ function resolve(t, accent) {
     wallpaper: w ? { id: t.id, file: w, dim: v['effects.wallpaperDim'] } : null,
   };
   if (v['effects.focusIcon']) out.focusIcon = true;
+  if (v['home.sourcesOnly'] && (v['home.dockApps'] || v['home.hiddenApps']))
+    out.home = { dockApps: v['home.dockApps'] || [], hiddenApps: v['home.hiddenApps'] || [] };
   // only a theme that changes the page strip carries this key, so the replies for the other themes stay as they were
   if (SCHEMA.some(r => String(r[0]).indexOf('strip.') === 0 && v[/** @type {string} */ (r[0])] !== r[3]))
     out.strip = {

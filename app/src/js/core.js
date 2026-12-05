@@ -18,6 +18,7 @@ var PRESETS = [
   { label: 'Power off', icon: 'power', action: 'poweroff' },
 ];
 var ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
   devtv: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   devcomputer: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
   devphone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',

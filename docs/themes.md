@@ -30,6 +30,7 @@ folder of the GitHub repository (the `main` branch):
 | Classic | The original look: near-black, white focus, ten columns. The default. |
 | Midnight | Deep blue with a wallpaper and a blue focus. |
 | OLED black | Pure black and no ambient glow, so unlit pixels stay off. |
+| Quiet Home | One grid of equal-sized tiles, starting with Live TV, then apps and HDMI inputs. **Add tiles** comes last. Hold OK on any tile to move it, remove it from Home or open **Customise**. |
 | Warm | Brown and amber, with the glow in the accent colour and a wallpaper. |
 | Compact | Twelve columns of smaller tiles: more apps on screen. |
 | Large print | Eight columns of big tiles and larger text. |
@@ -41,6 +42,14 @@ folder of the GitHub repository (the `main` branch):
 | Lock Screen | A phone-style lock screen: a greeting and a big clock top left, and a small, translucent dock low in the corner over a calm blue landscape, so the picture fills the screen. Down moves the dock up and shows all apps below it. Turn Wallpapers on for your own photos. It has slots for cards (Customise > Cards): the greeting is one, and there is a place under the clock. |
 | Moon | A moonlit autumn landscape with a four-app glass dock, warm focus, app-colour rails and places for cards around the clock. |
 | Frosted Glass | Translucent frosted glass panels and pills with specular edges over a deep dark aurora (`aurora.jpg`, MIT), stacked greeting with inline time and date in Outfit (`outfit.ttf`, OFL-1.1), a sliding glass focus frame, and two card slots (`under-clock` and `side`). |
+
+For a theme with `home.sourcesOnly` enabled, `home.dockApps` can list the app IDs to use in place of the standard dock. An already customised dock is kept. `home.hiddenApps` can list app IDs to hide only while that theme is active. Quiet Home pins Netflix, Prime Video and Jellyfin when installed, and hides Disney+.
+
+In Quiet Home, use the arrow keys and **OK** to browse the grid. The grid hides the cursor and ignores pointing and scrolling. In Magic Remote pointer mode, **OK** still operates the focused tile. Hold **OK** on a tile and choose **Move**, then use the arrows and press **OK** to save or **Back** to cancel. **Remove from Home** hides the tile, and **Add tiles** restores it in the same position or opens the LG Content Store. The final tile always provides access to **Add tiles** if all others have been removed.
+App icons retain their proportions above the caption. Custom artwork set to **Full tile** fills the tile.
+**Add tiles → Sort tiles** opens the current order so you can select any visible tile to move.
+**Restore default order** resets a rearranged grid and keeps hidden tiles hidden. Quiet Home remembers the tile last opened from the grid
+and restores its focus after a launcher reload if the tile is still available.
 
 ![Classic, Compact, Large print and Midnight](screenshots/themes-1.jpg)
 
@@ -181,6 +190,8 @@ when the focus moves down into it (Back or Up closes it); a dock at the top leav
 | `bar.y` | 0 to 900 | `54` | Distance from the top or bottom edge, in px. |
 | `bar.size` | 40 to 100 | `64` | Height of a button, in px. |
 | `bar.gap` | 4 to 40 | `16` | Space between buttons, in px. |
+| **home** | | | |
+| `home.sourcesOnly` | `true` or `false` | `false` | Show Live TV, individual inputs and apps as equal tiles in one grid. Hold OK on a tile to edit it. |
 | **strip** | | | |
 | `strip.show` | `true` or `false` | `true` | Show the page strip: the row that tells which button turns to which page (Home, Live TV and other add-on pages). It only shows when there is a page besides Home. |
 | `strip.style` | `pills`, `tabs`, `dots` | `pills` | `pills`: a rounded button for each page; `tabs`: book tabs, each with a coloured edge; `dots`: only the dots, the page you are on is opened with its name. |

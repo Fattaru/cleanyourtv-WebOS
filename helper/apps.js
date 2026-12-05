@@ -404,6 +404,11 @@ function create(ctx) {
     if (strs(b.hidden)) out.hidden = strs(b.hidden);
     if (b.sort === 'usage' || b.sort === 'alpha' || b.sort === 'custom') out.sort = b.sort;
     if (strs(b.order)) out.order = strs(b.order);
+    if (b.quietLayout && Array.isArray(b.quietLayout.order) && Array.isArray(b.quietLayout.hidden)) {
+      const tileKeys = list =>
+        Array.from(new Set(list.filter(key => typeof key === 'string' && /^(?:app|input|action):[\w.-]{1,128}$/.test(key)))).slice(0, 200);
+      out.quietLayout = { order: tileKeys(b.quietLayout.order), hidden: tileKeys(b.quietLayout.hidden) };
+    }
     if (['auto', '24', '12'].includes(b.clock)) out.clock = b.clock;
     if (b.runDots === true) out.runDots = true; // the green dot on open apps (off unless switched on)
     if (b.shelfShow === false) out.shelfShow = false; // app name hidden (shown by default, saved only when hidden)

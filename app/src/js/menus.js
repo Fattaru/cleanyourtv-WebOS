@@ -259,7 +259,7 @@ function menuKey(k) {
    goes on with the next one), and the other way back. The top buttons stay with the Up key and the pointer; from them the wheel goes
    down to the first tile. */
 function homeStep(dir) {
-  var first = rows[1] === rows[0] ? 2 : 1; // without a dock, row 1 is the row of buttons again
+  var first = sourcesOnly() ? 0 : rows[1] === rows[0] ? 2 : 1; // the mixed grid starts in the first row
   if (r < first) {
     if (dir > 0) setFocus(first, 0);
     return;
@@ -285,11 +285,12 @@ document.addEventListener(
   function (e) {
     if (LIVE.on || !e.deltaY) return;
     e.preventDefault();
+    if (quietHomePointerOff()) return;
     lastKey = Date.now();
     if (lastKey - lastWheel < (stack.length ? 70 : 100)) return;
     lastWheel = lastKey;
     if (stack.length) menuKey(e.deltaY > 0 ? 40 : 38);
-    else if (moving) handleMoveKey(e.deltaY > 0 ? 39 : 37); /* while a tile is moved, the wheel moves it along the row */
+    else if (moving) (sourcesOnly() ? moveQuietKey : handleMoveKey)(e.deltaY > 0 ? 39 : 37);
     else wheelHome(e.deltaY > 0 ? 1 : -1);
   },
   { passive: false }
@@ -681,34 +682,12 @@ function appMenu(a) {
           );
         },
       });
-    } else if (di.length < TH.dockN)
+    } else
       items.push({
-        label: t('Add to dock'),
+        label: di.length < TH.dockN ? t('Add to dock') : t('Add to dock...'),
         stay: true,
         fn: function () {
-          setDock(di.concat(a.id));
-        },
-      });
-    else
-      items.push({
-        label: t('Add to dock...'),
-        stay: true,
-        fn: function () {
-          openMenu(
-            t('Replace which app?'),
-            di.map(function (id, i) {
-              return {
-                label: title(id),
-                stay: true,
-                fn: function () {
-                  var d = di.slice();
-                  d[i] = a.id;
-                  setDock(d);
-                  backMenu();
-                },
-              };
-            })
-          );
+          addAppToDock(a);
         },
       });
     if (a.input)
@@ -978,16 +957,17 @@ function customizeMenu() {
       /* the apps: where they sit and in which order */
       label: t('Apps'),
       build: function () {
-        var nh = hiddenIds().length;
+        var nh = hiddenIds().length,
+          sort = appSort();
         return [
           { label: t('Dock'), stay: true, fn: dockMenu },
           { label: t('Hidden apps'), sub: nh ? String(nh) : '', stay: true, fn: hiddenMenu },
           {
             label: t('App order'),
-            sub: cfg.sort === 'alpha' ? t('A to Z') : cfg.sort === 'custom' ? t('Custom static') : t('Most used first'),
+            sub: sort === 'alpha' ? t('A to Z') : sort === 'custom' ? t('Custom static') : t('Most used first'),
             stay: true,
             fn: function () {
-              cfg.sort = cfg.sort === 'alpha' ? 'custom' : cfg.sort === 'custom' ? 'usage' : 'alpha';
+              cfg.sort = sort === 'alpha' ? 'custom' : sort === 'custom' ? 'usage' : 'alpha';
               if (cfg.sort === 'custom' && (!cfg.order || !cfg.order.length)) {
                 cfg.order = gridAppIds();
               }
@@ -1143,22 +1123,127 @@ function wallMenu() {
   });
 }
 /* the apps that can go in the dock or on a button: not hidden, not Live TV, A to Z */
-function pickApp(heading, skip, cb) {
+function pickApp(heading, skip, cb, eligible) {
   var list = apps
     .filter(function (a) {
-      return a.id !== '__live' && !isHidden(a.id) && skip.indexOf(a.id) < 0;
+      return a.id !== '__live' && !isHidden(a.id) && skip.indexOf(a.id) < 0 && (!eligible || eligible(a));
     })
     .sort(function (a, b) {
       return a.title.localeCompare(b.title);
     });
   openMenu(
     heading,
-    list.map(function (a) {
+    list.length
+      ? list.map(function (a) {
+          return {
+            label: a.title,
+            stay: true,
+            fn: function () {
+              cb(a);
+            },
+          };
+        })
+      : [{ note: t('No apps found') }]
+  );
+}
+function addAppToDock(a, done) {
+  var dock = dockIds();
+  if (dock.length < TH.dockN) {
+    setDock(dock.concat(a.id));
+    if (done) done();
+    return;
+  }
+  openMenu(
+    t('Replace which app?'),
+    dock.map(function (id, i) {
       return {
-        label: a.title,
+        label: title(id),
         stay: true,
         fn: function () {
-          cb(a);
+          var next = dock.slice();
+          next[i] = a.id;
+          setDock(next);
+          backMenu();
+          if (done) done();
+        },
+      };
+    })
+  );
+}
+function quietTileMenu(el) {
+  var key = quietKey(el),
+    items = [];
+  if (quietSettings().hidden.indexOf(key) === -1) {
+    items.push(
+      {
+        label: t('Move'),
+        fn: function () {
+          startQuietMove(key);
+        },
+      },
+      {
+        label: t('Remove from Home'),
+        fn: function () {
+          setQuietHidden(key, true);
+        },
+      }
+    );
+  }
+  items.push({ label: t('Add tiles'), icon: 'plus', stay: true, fn: addAppsMenu });
+  if (quietSettings().order.length)
+    items.push({
+      label: t('Restore default order'),
+      icon: 'restore',
+      fn: resetQuietOrder,
+    });
+  if (el._a && !el._a.sys)
+    items.push({
+      label: t('App options'),
+      stay: true,
+      fn: function () {
+        appMenu(el._a);
+      },
+    });
+  items.push({ label: t('Customise'), stay: true, fn: customizeMenu });
+  openMenu(el.getAttribute('data-app-name'), items);
+}
+function addAppsMenu() {
+  openBuilt(t('Add tiles'), function () {
+    var items = quietTiles(true).map(function (cell) {
+      return {
+        label: cell.app ? cell.app.title : barLabel(cell.shortcut),
+        icon: cell.shortcut ? cell.shortcut.icon : 'plus',
+        stay: true,
+        fn: function () {
+          setQuietHidden(cell.key, false);
+        },
+      };
+    });
+    items.unshift({
+      label: t('Sort tiles'),
+      icon: 'edit',
+      stay: true,
+      fn: quietSortMenu,
+    });
+    items.push({
+      label: 'LG Content Store',
+      icon: 'grid',
+      fn: function () {
+        launch('com.webos.app.discovery');
+      },
+    });
+    if (hiddenIds().length) items.push({ label: t('Hidden apps'), stay: true, fn: hiddenMenu });
+    return items;
+  });
+}
+function quietSortMenu() {
+  openMenu(
+    t('Sort tiles'),
+    quietTiles(false).map(function (cell) {
+      return {
+        label: cell.app ? cell.app.title : barLabel(cell.shortcut),
+        fn: function () {
+          startQuietMove(cell.key);
         },
       };
     })

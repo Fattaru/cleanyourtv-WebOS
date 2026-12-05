@@ -35,6 +35,7 @@ var lastMove = 0,
   menuHold = null;
 function hit(e) {
   e.addEventListener('mousedown', function () {
+    if (moving) return;
     held = false;
     clearTimeout(pressT);
     pressT = setTimeout(function () {
@@ -60,7 +61,9 @@ function hit(e) {
   });
 }
 function options(e) {
-  if (e._a && !e._a.sys) appMenu(e._a);
+  quietResumeKey = '';
+  if (sourcesOnly() && quietKey(e)) quietTileMenu(e);
+  else if (e._a && !e._a.sys) appMenu(e._a);
   else if (e._o && !e._o.fixed) barMenu(e._o);
 }
 
@@ -135,6 +138,7 @@ document.addEventListener('cursorStateChange', function (ev) {
   pointerShow(ev.detail && ev.detail.visibility);
 });
 document.addEventListener('mousemove', function (ev) {
+  if (quietHomePointerOff()) return;
   seenActivity(); /* the pointer of the remote: the TV is being used */
   if (stack.length || LIVE.on || PAGER.on || CS.on) return;
   if (cursorEvents ? !pointerShown : Date.now() - lastKey < 1500) return;
@@ -172,8 +176,7 @@ function pointerKeyPress(k) {
   lastKey = Date.now();
   pointerLive = false;
 }
-document.addEventListener('keydown', function (e) {
-  var k = e.keyCode;
+function launcherKeyDown(e, k) {
   seenActivity();
   /* a right-to-left layout: Left moves to what is on the left, which is the next tile in the row (Live TV keeps left-to-right) */
   if (rtl() && !LIVE.on && (k === 37 || k === 39)) k = 76 - k;
@@ -203,12 +206,14 @@ document.addEventListener('keydown', function (e) {
   if (!stack.length && !moving && PAGES.length && PAGER.pageKey(e)) return; /* the number and colour buttons turn the page */
   if (moving) {
     if (k === 13 || k === 461 || k === 27 || k === 8) {
-      stopMoving();
+      if (sourcesOnly()) stopQuietMove(k !== 13);
+      else stopMoving();
       e.preventDefault();
       return;
     }
     if (k >= 37 && k <= 40) {
-      handleMoveKey(k);
+      if (sourcesOnly()) moveQuietKey(k);
+      else handleMoveKey(k);
       e.preventDefault();
       return;
     }
@@ -284,9 +289,9 @@ document.addEventListener('keydown', function (e) {
     lastEnter = Date.now();
   } else return;
   e.preventDefault();
-});
-document.addEventListener('keyup', function (e) {
-  if (e.keyCode !== 13) return;
+}
+function launcherKeyUp(k) {
+  if (k !== 13) return;
   lastKey = Date.now();
   clearTimeout(downT);
   var pr = document.querySelector('.press');
@@ -308,7 +313,54 @@ document.addEventListener('keyup', function (e) {
   if (downEnter && !held) act(rows[r][c]);
   downEnter = false;
   held = false;
+}
+document.addEventListener('keydown', function (e) {
+  launcherKeyDown(e, e.keyCode);
 });
+document.addEventListener('keyup', function (e) {
+  launcherKeyUp(e.keyCode);
+});
+
+function quietHomePointerOff() {
+  return sourcesOnly() && !stack.length && !LIVE.on && !PAGER.on && !CS.on;
+}
+// When LG is still in pointer mode, a press of OK arrives as a mouse button.
+// Route it to the focused tile, including long OK, and ignore the cursor's position.
+var quietMouseClick = false,
+  quietMouseOK = false;
+document.addEventListener(
+  'mousedown',
+  function (e) {
+    quietMouseClick = quietHomePointerOff() && e.button === 0;
+    if (!quietMouseClick) return;
+    e.preventDefault();
+    e.stopPropagation();
+    quietMouseOK = cursorEvents && pointerShown;
+    if (quietMouseOK) launcherKeyDown(e, 13);
+  },
+  true
+);
+document.addEventListener(
+  'mouseup',
+  function (e) {
+    if (!quietMouseClick || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (quietMouseOK) launcherKeyUp(13);
+    quietMouseOK = false;
+  },
+  true
+);
+document.addEventListener(
+  'click',
+  function (e) {
+    if (!quietMouseClick && !quietHomePointerOff()) return;
+    quietMouseClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  },
+  true
+);
 /* Some TVs (an OLED48C16LA, webOS 6, issue 26) hide the Home window for a moment right after a launch with {live:true}, then show
    it again with a relaunch of plain {keepAlive:true}. For 5 s after such a launch, neither closes Live TV. A Home key press is also a
    relaunch with {keepAlive:true} (webOS 25), so that relaunch is only ignored after such a hide. */
@@ -456,8 +508,7 @@ document.addEventListener('webOSRelaunch', function () {
   }
   csSearchEnd();
   if (PAGER.on && !(p && (p.live || p.page))) PAGER.home(); /* Home pressed: back to the first page */
-  load();
-  refreshSoon();
+  refreshHome();
   wantInputs(PAGER.load());
 });
 document.addEventListener('visibilitychange', function () {
@@ -478,8 +529,7 @@ document.addEventListener('visibilitychange', function () {
     if (liveBlip && LIVE.on) LIVE.exit();
     liveBlip = false;
     pageOnShow(); /* before the refresh below, which keeps the page busy for most of a second */
-    load();
-    refreshSoon();
+    refreshHome();
     WALL.shown();
     SCENES.shown();
     if (PAGER.on) PAGER.report(); /* back on a page: the Home key is bound again at once (the service may have restarted meanwhile) */

@@ -1,14 +1,24 @@
 /* ---------- config (edited in the launcher, saved through the helper) ---------- */
 function saveCfg() {
-  api('/api/config', cfg).catch(function () {
+  var saved = api('/api/config', cfg).catch(function () {
     toast(t('Could not save the settings. Try again in a moment.'), true);
   });
   store();
   rebuild();
   WALL.sync(); /* a changed Wallpapers setting (on, off, the interval) takes effect at once, not only the next time Home opens */
+  return saved;
 }
 function isHidden(id) {
   return (cfg.hidden || []).indexOf(id) >= 0;
+}
+function sourcesOnly() {
+  return document.body.getAttribute('data-home') === 'sources';
+}
+function showHomeApp(a) {
+  if (isHidden(a.id)) return false;
+  if (!sourcesOnly()) return true;
+  var home = (cfg.theme && cfg.theme.home) || {};
+  return !a.input && a.id !== '__live' && a.id !== 'com.webos.app.livetv' && (home.hiddenApps || []).indexOf(a.id) < 0;
 }
 function dockIds() {
   var by = {};
@@ -16,9 +26,11 @@ function dockIds() {
     by[a.id] = a;
   });
   var ids = cfg.dock && cfg.dock.length ? cfg.dock : DEFAULTS.dock;
+  var home = sourcesOnly() && cfg.theme && cfg.theme.home;
+  if (home && home.dockApps && home.dockApps.length && ids.join(',') === DEFAULTS.dock.join(',')) ids = home.dockApps;
   return ids
     .filter(function (i) {
-      return by[i] && !isHidden(i);
+      return by[i] && showHomeApp(by[i]);
     })
     .slice(0, TH.dockN);
 }
@@ -30,7 +42,7 @@ function gridApps() {
   var di = dockIds();
   return apps
     .filter(function (a) {
-      return !isHidden(a.id) && di.indexOf(a.id) < 0;
+      return showHomeApp(a) && di.indexOf(a.id) < 0;
     })
     .sort(byOrder);
 }
@@ -59,6 +71,31 @@ function topbar() {
 function liveOn() {
   return !(cfg.options && cfg.options.liveTv === false);
 }
+var homeInputs = [];
+function homeShortcuts() {
+  if (!sourcesOnly()) return shownBar().concat([{ label: 'Customise', icon: 'edit', action: 'customize', fixed: true }]);
+  var shortcuts = homeInputs.length ? homeInputs.slice() : [{ label: 'Inputs', icon: 'inputs', action: 'inputs', key: 'action:inputs' }];
+  if (tunerOn) shortcuts.unshift({ label: 'Live TV', icon: 'tv', app: 'com.webos.app.livetv', key: 'action:live' });
+  else if (liveOn()) shortcuts.unshift({ label: 'Live TV', icon: 'tv', action: 'live', key: 'action:live' });
+  shortcuts.push({ label: 'Add tiles', icon: 'plus', action: 'addApps', key: 'action:addApps' });
+  return shortcuts;
+}
+function sourceButtons(devices) {
+  var seen = {};
+  return devices
+    .filter(function (d) {
+      if (!d || !d.appId || d.tuner || d.appId === 'com.webos.app.livetv' || seen[d.appId]) return false;
+      seen[d.appId] = true;
+      return true;
+    })
+    .sort(function (a, b) {
+      return (+a.port || 999) - (+b.port || 999) || (a.label || a.appId).localeCompare(b.label || b.appId);
+    })
+    .map(function (d) {
+      var label = +d.port ? 'HDMI ' + d.port : d.label || d.appId;
+      return { label: label, icon: 'hdmi', app: d.appId, key: 'input:' + d.appId };
+    });
+}
 function shownBar() {
   var tb = liveOn()
     ? topbar()
@@ -67,8 +104,12 @@ function shownBar() {
       });
   return tb.concat(addonBar); /* the add-ons' entries (addons.js) come last and are not part of the saved layout */
 }
+function appSort() {
+  return cfg.sort || (sourcesOnly() ? 'alpha' : 'usage');
+}
 function byOrder(a, b) {
-  if (cfg.sort === 'custom') {
+  var mode = appSort();
+  if (mode === 'custom') {
     var ord = cfg.order || [];
     var ia = ord.indexOf(a.id);
     var ib = ord.indexOf(b.id);
@@ -77,7 +118,7 @@ function byOrder(a, b) {
     if (ib >= 0) return 1;
     return a.title.localeCompare(b.title);
   }
-  if (cfg.sort !== 'alpha') {
+  if (mode === 'usage') {
     var d = (usage[b.id] || 0) - (usage[a.id] || 0);
     if (Math.abs(d) > 1e-9) return d > 0 ? 1 : -1;
   }
@@ -90,6 +131,7 @@ function title(id) {
 
 /* ---------- actions ---------- */
 function act(e) {
+  rememberQuietLaunch(e);
   var a = e._a;
   if (a) {
     if (!a.sys) {
@@ -107,6 +149,7 @@ function act(e) {
   if (o.action === 'live') return LIVE.enter();
   if (o.action === 'addon') return PAGER.go(o.addon);
   if (o.action === 'inputs') return inputsMenu();
+  if (o.action === 'addApps') return addAppsMenu();
   if (o.action === 'bluetooth') return bluetoothMenu();
   if (o.action === 'poweroff') return confirmPowerOff();
   if (o.app) launch(o.app, o.params);

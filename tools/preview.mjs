@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { quietApps, quietInputs, quietIcon } from './quiet-preview-apps.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -51,7 +52,9 @@ const NAMES = [
   'Settings',
   'Store',
 ];
-const apps = NAMES.map((n, i) => ({ id: 'app.' + i, title: n, hue: (i * 47) % 360 }));
+const quiet = id === 'quiet-home';
+const apps = quiet ? quietApps : NAMES.map((n, i) => ({ id: 'app.' + i, title: n, hue: (i * 47) % 360 }));
+let savedDock, savedLayout;
 const svg = a =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" fill="hsl(${a.hue},62%,46%)"/><circle cx="128" cy="116" r="54" fill="rgba(255,255,255,.88)"/><text x="128" y="205" font-family="Helvetica,Arial,sans-serif" font-size="38" font-weight="700" text-anchor="middle" fill="#fff">${a.title.slice(0, 7)}</text></svg>`;
 
@@ -90,22 +93,36 @@ const srv = http.createServer(async (q, r) => {
     return r.end(page);
   }
   if (u.startsWith('/api/theme/')) return theme.handle(q, r, u, body);
+  if (quiet && u === '/api/config' && q.method === 'POST') {
+    const settings = await body(q);
+    if (Array.isArray(settings.dock)) savedDock = settings.dock;
+    if (settings.quietLayout) savedLayout = settings.quietLayout;
+    return j({ returnValue: true });
+  }
   if (u === '/api/apps') {
     const r = theme.resolved();
     return j({
       apps: apps.map(a => ({ id: a.id, title: a.title })),
-      config: { dock: apps.slice(0, r.dockN || 6).map(a => a.id), theme: r, lang: 'it' },
+      tuner: true,
+      config: {
+        dock: quiet ? savedDock : apps.slice(0, r.dockN || 6).map(a => a.id),
+        quietLayout: savedLayout,
+        theme: r,
+        lang: quiet ? 'de' : 'it',
+      },
       usage: Object.fromEntries(apps.map((a, i) => [a.id, 1000 - i])),
       version: '9.9.9',
     });
   }
   if (u === '/api/inputs')
     return j({
-      devices: [
-        { hdmiPlugIn: true, label: 'PlayStation 5', port: 1, appId: 'hdmi1', activate: false },
-        { hdmiPlugIn: true, label: 'Apple TV 4K', port: 2, appId: 'hdmi2', activate: false },
-        { hdmiPlugIn: false, label: 'HDMI 3', port: 3, appId: 'hdmi3', activate: false },
-      ],
+      devices: quiet
+        ? quietInputs
+        : [
+            { hdmiPlugIn: true, label: 'PlayStation 5', port: 1, appId: 'hdmi1', activate: false },
+            { hdmiPlugIn: true, label: 'Apple TV 4K', port: 2, appId: 'hdmi2', activate: false },
+            { hdmiPlugIn: false, label: 'HDMI 3', port: 3, appId: 'hdmi3', activate: false },
+          ],
     });
 
   // Asset statici (immagini scene, font)
@@ -116,11 +133,11 @@ const srv = http.createServer(async (q, r) => {
   }
 
   // Icone app
-  const m = /^\/icon\/(app\.\d+)$/.exec(u),
+  const m = /^\/icon\/([\w.-]+)$/.exec(u),
     a = m && apps.find(x => x.id === m[1]);
   if (a) {
     r.writeHead(200, { 'content-type': 'image/svg+xml' });
-    return r.end(svg(a));
+    return r.end(quiet ? quietIcon(a) : svg(a));
   }
 
   j({ returnValue: true });

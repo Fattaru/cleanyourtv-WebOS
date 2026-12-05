@@ -209,8 +209,11 @@ function rmResume() {
 /* the apps or the inputs to choose from */
 function rmChoose(kind) {
   /* kind 'for' lists the apps to give their own action; 'app' the apps to open */
-  api(kind === 'input' ? '/api/inputs' : '/api/apps').then(
+  var code = rmCode,
+    forApp = rmApp;
+  return api(kind === 'input' ? '/api/inputs' : '/api/apps').then(
     function (r) {
+      if (kind === 'jellyfin' && (view !== 'remapact' || rmCode !== code || rmApp !== forApp)) return;
       rmList = [];
       if (kind === 'input')
         ((r && r.devices) || []).forEach(function (d) {
@@ -220,6 +223,13 @@ function rmChoose(kind) {
         ((r && r.apps) || []).forEach(function (a) {
           if (a && a.id && !a.input) rmList.push({ id: a.id, title: a.title || a.id });
         });
+      if (kind === 'jellyfin') {
+        rmList = rmList.filter(function (a) {
+          return ['org.jellyfin.webos', 'org.litefin.app', 'org.moonfin.webos'].indexOf(a.id) !== -1;
+        });
+        if (!rmList.length) return banner('No Jellyfin client is installed', 'err');
+        if (rmList.length === 1) return rmSave({ type: 'app', id: rmList[0].id, label: rmList[0].title });
+      }
       push(kind === 'input' ? 'remapinputs' : kind === 'for' ? 'remapfor' : 'remapapps');
     },
     function () {
@@ -246,7 +256,7 @@ function rmRows() {
           ? function () {
               rmCode = c;
               rmApp = '';
-              rmKey = '';
+              rmKey = keys[c].key || '';
               rmBtn = keys[c].name || '';
               push('remapkey');
             }
@@ -335,6 +345,14 @@ function rmRows() {
   } else if (view === 'remaplearn') {
     rows.push({ label: 'Cancel', fn: pop });
   } else if (view === 'remapact') {
+    if (!rmApp && (rmKey === 'KEY_RAKUTEN' || rmBtn === 'Rakuten TV')) {
+      rows.push({
+        label: 'Open Jellyfin',
+        fn: function () {
+          rmChoose('jellyfin');
+        },
+      });
+    }
     rows.push({
       label: 'Open an app',
       fn: function () {

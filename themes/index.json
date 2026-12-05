@@ -121,6 +121,13 @@
    "preview": "pixel/preview.jpg"
   },
   {
+   "id": "quiet-home",
+   "name": "Quiet Home",
+   "author": "CleanYourTV",
+   "description": "A dark home screen with one grid for Live TV, inputs and apps.",
+   "preview": "quiet-home/preview.jpg"
+  },
+  {
    "id": "still",
    "name": "Still",
    "author": "CleanYourTV",

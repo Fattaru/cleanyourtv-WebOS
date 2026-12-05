@@ -12,6 +12,7 @@ function useLang(code) {
 /* a button's label: built-in buttons and the add-ons' buttons are translated (an add-on's name comes in English from its addon.json),
    buttons you added keep the app's own name */
 function barLabel(o) {
+  if (o.action === 'addApps') return t('Add tiles');
   return o.action === 'inputs'
     ? t('Inputs')
     : o.action === 'bluetooth'
@@ -21,7 +22,9 @@ function barLabel(o) {
         : o.action === 'poweroff'
           ? t('Power off')
           : o.app === 'com.webos.app.livetv'
-            ? t('TV') /* LG's own Live TV, the tuner */
+            ? o.key
+              ? t('Live TV')
+              : t('TV') /* LG's own Live TV, the tuner */
             : o.action === 'customize'
               ? t('Customise')
               : o.action === 'live'
@@ -112,7 +115,10 @@ function launch(id, params) {
 }
 function store() {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ apps: apps, cfg: cfg, usage: usage, colors: colors }));
+    localStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({ apps: apps, cfg: cfg, usage: usage, colors: colors, tuner: tunerOn, inputs: homeInputs })
+    );
   } catch (e) {}
 }
 function storeSoon() {

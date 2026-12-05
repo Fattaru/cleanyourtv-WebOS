@@ -74,6 +74,18 @@ run(async () => {
     config.get().sort === 'custom' && JSON.stringify(config.get().order) === JSON.stringify(['a.two', 'a.one']),
     'custom sort and order are saved in config'
   );
+  await call(apps, '/api/config', 'POST', {
+    dock: ['a.one'],
+    quietLayout: {
+      order: ['app:a.one', 'input:com.webos.app.hdmi2', 'app:a.one', [], 'invalid key'],
+      hidden: ['action:live'],
+    },
+  });
+  const mixed = JSON.stringify({ order: ['app:a.one', 'input:com.webos.app.hdmi2'], hidden: ['action:live'] });
+  ok(JSON.stringify(config.get().quietLayout) === mixed, 'the mixed tile layout is saved with validated and unique tile keys');
+  await call(apps, '/api/config', 'POST', { dock: ['a.one'] });
+  const layoutReply = await call(apps, '/api/apps');
+  ok(JSON.stringify(layoutReply.j.config.quietLayout) === mixed, 'older launcher saves leave the mixed layout in place');
   await call(apps, '/api/config', 'POST', { dock: ['a.one'], runDots: true });
   const on = config.get().runDots === true;
   await call(apps, '/api/config', 'POST', { dock: ['a.one'], runDots: 'yes' });

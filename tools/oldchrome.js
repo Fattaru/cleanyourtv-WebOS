@@ -89,6 +89,8 @@ const theme = require(path.join(ROOT, 'helper', 'theme.js')).create({
   config: require(path.join(ROOT, 'helper', 'config.js')).memory({}),
   noStartup: true,
 });
+const { normalize, resolve } = require('../helper/themeschema');
+const quietTheme = resolve(normalize(require('../themes/quiet-home/theme.json'), 'quiet-home'));
 // in front of the page's own script: report script errors on <html data-errors>, and the TV's webOSSystem with no launch parameters
 const PROBE =
   '<script>window.onerror=function(m,s,l){var h=document.documentElement;h.setAttribute("data-errors",(h.getAttribute("data-errors")||"")+m+" (line "+l+"); ")};' +
@@ -97,6 +99,7 @@ const page = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace('<script>'
 // [name, file, what it draws, how many at least, milliseconds to wait for the page (real time)]
 const PAGES = [
   ['launcher', 'app/index.html', /class="tile[ "]/g, 8, 3000],
+  ['quiet-home', 'app/index.html', /class="tile[ "]/g, 8, 3000],
   ['manager', 'manager/app/index.html', /class="row[ "]/g, 5, 3000],
   ['picker', 'picker/app/index.html', /class="chip[ "]/g, 2, 3000],
   // the phone remote's page on the TV: one paired phone, so its list and its choices must be drawn by its script
@@ -111,7 +114,19 @@ function serve() {
     if (q.method === 'OPTIONS') return r.writeHead(204), r.end();
     const json = o => (r.writeHead(200, { 'content-type': 'application/json' }), r.end(JSON.stringify(o)));
     const p = PAGES.filter(x => '/' + x[0] + '.html' === u)[0];
-    if (p) return r.writeHead(200, { 'content-type': 'text/html' }), r.end(page(p[1]));
+    if (p) {
+      const html = page(p[1]);
+      // The quiet launcher requests its HDMI list after the apps reply. Keep the load event pending
+      // until that second request has had time to draw before --dump-dom captures the page.
+      const ready = p[0] === 'quiet-home' ? '<img alt="" hidden src="/probe-quiet-ready">' : '';
+      r.writeHead(200, { 'content-type': 'text/html' });
+      return r.end(html.replace('</body>', ready + '</body>'));
+    }
+    if (u === '/probe-quiet-ready')
+      return setTimeout(() => {
+        r.writeHead(204);
+        r.end();
+      }, 900);
     if (u === '/qrcode.js' || u === '/addon/qrcode.js')
       return (
         r.writeHead(200, { 'content-type': 'text/javascript' }),
@@ -131,18 +146,21 @@ function serve() {
         keys: { backend: 'special', ok: true, error: '', at: 0 },
       });
     if (u.indexOf('/api/theme/') === 0) return theme.handle(q, r, u, async () => ({}));
-    if (u === '/api/apps')
+    if (u === '/api/apps') {
+      const quiet = /\/quiet-home\.html$/.test(q.headers.referer || '');
       return json({
         apps: apps.map(a => ({ id: a.id, title: a.title })),
-        config: { dock: apps.slice(0, 4).map(a => a.id), theme: theme.resolved() },
+        tuner: quiet,
+        config: { dock: apps.slice(0, 4).map(a => a.id), theme: quiet ? quietTheme : theme.resolved() },
         usage: {},
         version: '9.9.9',
       });
+    }
     if (u === '/api/inputs')
       return json({
         devices: [
-          { id: 'HDMI_1', appId: 'com.webos.app.hdmi1', label: 'Game console', connected: true },
-          { id: 'HDMI_2', appId: 'com.webos.app.hdmi2', label: 'HDMI 2', connected: false },
+          { id: 'HDMI_2', appId: 'com.webos.app.hdmi2', port: 2, label: 'HDMI 2', connected: false },
+          { id: 'HDMI_1', appId: 'com.webos.app.hdmi1', port: 1, label: 'Game console', connected: true },
         ],
       });
     if (u === '/api/manager/status') return json(golden['manager status'].body);
@@ -211,6 +229,20 @@ function run(bin, url, extra, budget) {
           r.status === 0 && dom.indexOf('<body') >= 0,
           e[0] + ': ' + p[0] + ' loads' + (r.status ? ' (' + (r.error || r.stderr.slice(-300)) + ')' : '')
         );
+        if (p[0] === 'quiet-home') {
+          const grid = (/<div id="grid">([\s\S]*?)<\/div><\/div><\/div>/.exec(dom) || [])[1] || '';
+          const buttons = grid.match(/class="tile shortcut(?: f)?" data-app-name="[^"]+"/g) || [];
+          const labels = buttons.map(button => /data-app-name="([^"]+)"/.exec(button)[1]).join(', ');
+          ok(
+            dom.includes('data-home="sources"') &&
+              dom.includes('<div id="bar"></div>') &&
+              dom.includes('<div id="dock"></div>') &&
+              labels === 'Live TV, HDMI 1, HDMI 2, Add tiles' &&
+              grid.indexOf('data-app-name="Streaming"') > grid.indexOf('data-app-name="Live TV"') &&
+              grid.indexOf('data-app-name="Streaming"') < grid.indexOf('data-app-name="HDMI 1"'),
+            e[0] + ': Quiet Home draws shortcuts and apps in the same grid (' + labels + ')'
+          );
+        }
         ok(!errs, e[0] + ': ' + p[0] + ' runs without script errors' + (errs ? ': ' + errs : ''));
         ok(
           n >= p[3],

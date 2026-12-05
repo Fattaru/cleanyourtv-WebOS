@@ -1,3 +1,15 @@
+## Quiet Home for LG webOS
+
+This fork adds **Quiet Home**, a remote-first launcher with one grid for Live TV, apps and HDMI inputs. Hold **OK** to move or hide a tile. The grid uses the directional buttons and keeps focus in place when you move the Magic Remote.
+
+The fork runs on an **LG OLED55C17LB** (2021 C1, firmware **03.53.45**). The TV needs existing root access and the Homebrew Channel. Build and install the fork from the `c1-development` branch to get its launcher and theme. The upstream installation commands further below install the upstream build.
+
+[Build and install Quiet Home](docs/quiet-home.md) · [Original CleanYourTV project](https://github.com/lasharor/cleanyourtv-WebOS)
+
+![Quiet Home preview with sample apps and HDMI inputs](themes/quiet-home/preview.jpg)
+
+---
+
 <p align="center">
   <a href="https://github.com/lasharor/cleanyourtv-WebOS/stargazers"><img src="https://img.shields.io/github/stars/lasharor/cleanyourtv-WebOS?style=flat&cacheSeconds=1800&color=ffc857&labelColor=101218" alt="Stars"></a>
   <a href="https://github.com/lasharor/cleanyourtv-WebOS/pulls?q=is%3Amerged"><img src="https://img.shields.io/github/issues-search?query=repo%3Alasharor%2Fcleanyourtv-WebOS%20is%3Apr%20is%3Amerged&style=flat&cacheSeconds=1800&color=7c6cff&labelColor=101218&label=merged%20PRs" alt="Merged PRs"></a>

@@ -200,4 +200,11 @@ run(async () => {
   t = tileOf({ k: 'pad', box: [0.0625, 0.0625, 0.9375, 0.9375] });
   sandbox.fit(t, true);
   ok(t.cls.fill && /^114\.28/.test(t.st.height), 'a padded icon in the frosted-glass dock fills top to bottom like the grid');
+  sandbox.sourcesOnly = () => true;
+  t = tileOf({ k: 'full' });
+  sandbox.fit(t, false);
+  ok(!t.cls.fill && !t.st.width, 'Quiet Home leaves opaque app icons to the same CSS sizing as transparent icons');
+  t._it = 1;
+  sandbox.fit(t, false);
+  ok(t.cls.fill && !t.st.objectFit, 'custom full-tile artwork uses Quiet Home’s edge-to-edge CSS');
 });

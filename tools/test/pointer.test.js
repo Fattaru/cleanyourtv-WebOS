@@ -40,6 +40,7 @@ run(async () => {
   const calls = [];
   const sb = {
     rows: [],
+    sourcesOnly: () => false,
     r: 1,
     c: 0,
     setFocus(nr, nc) {
@@ -102,6 +103,10 @@ run(async () => {
   }
   ok(back.length === 12 && sb.r === 1 && sb.c === 0, 'twenty notches up go back through every tile and stop at the first');
   ok(back[0] === seen[11], 'the way back starts at the tile before the last');
+  sb.sourcesOnly = () => true;
+  const unified = [tiles(8, 'a'), tiles(8, 'b')];
+  ok(eq(step(unified, 0, 0, 1), [0, 1]), 'the mixed grid wheel moves along its first row');
+  ok(eq(step(unified, 0, 7, 1), [1, 0]), 'the mixed grid wheel continues on the next row');
 
   // ---- the pointer on the home screen (input.js pointerMoved): when a move of the cursor may move the focus ----
   const inp = fs.readFileSync(path.join(root, 'app', 'src', 'js', 'input.js'), 'utf8');
@@ -160,7 +165,7 @@ run(async () => {
   ok(wh.wheelHome(1) === true, 'a TV without pointer events: every notch moves, as before');
 
   // ---- Up and Down between app rows of different length keep the column (issue 225) ----
-  const vc = { mapCol: (f, t, c) => (f > 1 ? Math.round((c * (t - 1)) / (f - 1)) : 0) };
+  const vc = { sourcesOnly: () => false, mapCol: (f, t, c) => (f > 1 ? Math.round((c * (t - 1)) / (f - 1)) : 0) };
   vm.createContext(vc);
   vm.runInContext(source(theme, 'vertCol'), vc, { filename: 'vertCol' });
   ok(
@@ -169,6 +174,8 @@ run(async () => {
   );
   ok(vc.vertCol(3, 2, 4, 10, 3) === 3, 'Up from a row of 4 to a row of 10: the same column');
   ok(vc.vertCol(1, 2, 5, 10, 2) === 5, 'dock to the grid stays proportional');
+  vc.sourcesOnly = () => true;
+  ok(vc.vertCol(0, 1, 8, 5, 2) === 2 && vc.vertCol(0, 1, 8, 5, 7) === 4, 'the mixed grid keeps the column from its first row');
   ok(/vertCol\(r, r \+ 1/.test(inp) && /vertCol\(r, r - 1/.test(inp), 'the arrow keys use it');
 
   // ---- crossing the empty vertical edge with the Magic Remote ----

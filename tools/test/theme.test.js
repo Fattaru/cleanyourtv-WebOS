@@ -16,6 +16,7 @@ run(async () => {
     for (const k of Object.keys(o)) {
       const key = pre ? pre + '.' + k : k;
       if (key === 'slots') continue; // a list, checked by themeschema.slots
+      if (key === 'home.dockApps' || key === 'home.hiddenApps') continue; // app ID lists checked by themeschema.normalize
       if (key === 'scenes') continue; // custom scenes array, checked by themeschema.customScenes
       if (o[k] && typeof o[k] === 'object') walk(o[k], key);
       else if (!known.has(key) && ['name', 'author', 'description', 'extends'].indexOf(key) < 0) unknownKeys.push(key);

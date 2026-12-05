@@ -4,9 +4,14 @@ const fs = require('fs'),
 const { root, ok, run } = require('./lib');
 
 function element() {
+  const classes = new Set();
   return {
     children: [],
     parentNode: null,
+    classList: { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) },
+    setAttribute(name, value) {
+      this[name] = String(value);
+    },
     appendChild(child) {
       child.remove();
       this.children.push(child);
@@ -52,17 +57,23 @@ run(async () => {
   const tile = context.tile({ id: 'demo', title: 'Demo' }),
     icon = tile._i;
   icon.onerror();
-  ok(tile._iconFailed && tile._iconFallback && !icon.parentNode, 'an early helper failure keeps a text fallback');
+  ok(
+    tile._iconFailed && tile.classList.contains('icon-failed') && tile._iconFallback && !icon.parentNode,
+    'an early helper failure keeps a text fallback'
+  );
   context.retryTileIcons();
   ok(icon.requests.length === 2 && /retry=1$/.test(icon.src) && tile._iconFallback, 'helper recovery retries without hiding the fallback');
   context.retryTileIcons();
   ok(icon.requests.length === 2, 'another app-list response does not duplicate an in-flight retry');
   icon.onload();
-  ok(!tile._iconFailed && !tile._iconFallback && icon.parentNode === tile, 'a recovered icon replaces fallback text in the existing tile');
+  ok(
+    !tile._iconFailed && !tile.classList.contains('icon-failed') && !tile._iconFallback && icon.parentNode === tile,
+    'a recovered icon replaces fallback text in the existing tile'
+  );
   context.retryTileIcons();
   ok(icon.requests.length === 2, 'a successful icon needs no further requests');
   ok(
-    context.tile({ id: 'demo', title: 'Updated' }) === tile && tile._a.title === 'Updated',
+    context.tile({ id: 'demo', title: 'Updated' }) === tile && tile['data-app-name'] === 'Updated',
     'cached tiles still receive updated app metadata'
   );
   let artOn = false;

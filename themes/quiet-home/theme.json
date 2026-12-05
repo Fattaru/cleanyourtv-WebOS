@@ -1,0 +1,20 @@
+{
+  "name": "Quiet Home",
+  "author": "CleanYourTV",
+  "description": "A dark home screen with one grid for Live TV, inputs and apps.",
+  "home": {
+    "sourcesOnly": true,
+    "dockApps": ["netflix", "amazon", "org.jellyfin.webos", "org.litefin.app", "org.moonfin.webos"],
+    "hiddenApps": ["com.disney.disneyplus-prod", "com.disney.disneyplus"]
+  },
+  "colors": { "night": "#080a0c", "panel": "#171c22", "ink": "#f3f4f1", "accent": "#d5e7dd" },
+  "surface": { "rowRadius": 22 },
+  "clock": { "show": false },
+  "bar": { "show": false },
+  "strip": { "show": false },
+  "shelf": { "show": false },
+  "dock": { "count": 3 },
+  "grid": { "cols": 8, "tileH": 166, "gapX": 34, "gapY": 34, "radius": 22, "y": 218, "clipTop": 180, "focusScale": 1 },
+  "tile": { "border": 0.1, "ringWidth": 3, "ringOffset": 4 },
+  "effects": { "glow": 0, "speed": 0.65 }
+}

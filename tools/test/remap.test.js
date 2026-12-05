@@ -1,9 +1,44 @@
 // Remote key remapping (remap.js): the saved keys are checked, a learned button runs its action, and the hook's binds follow the settings.
 const fs = require('fs'),
-  path = require('path');
-const { ok, call, sleep, req, memoryConfig, run } = require('./lib');
+  path = require('path'),
+  vm = require('vm');
+const { root, ok, call, sleep, req, memoryConfig, run } = require('./lib');
 
 run(async () => {
+  const ui = {
+    view: 'remapact',
+    rows: [],
+    api: () => Promise.resolve({ apps: ui.installed }),
+    banner: text => {
+      ui.message = text;
+    },
+    pop() {},
+    push: view => {
+      ui.view = view;
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'manager/src/js/remap.js'), 'utf8'), ui);
+  ui.rmKey = 'KEY_RAKUTEN';
+  ui.rmRows();
+  ok(ui.rows[0].label === 'Open Jellyfin', 'the learned Rakuten key offers the Jellyfin shortcut');
+  ui.rmKey = 'KEY_AMAZON';
+  ui.rows = [];
+  ui.rmRows();
+  ok(ui.rows[0].label === 'Open an app', 'other keys keep the regular action picker');
+  ui.rmSave = entry => {
+    ui.saved = entry;
+  };
+  ui.installed = [{ id: 'netflix' }, { id: 'org.jellyfin.webos', title: 'Jellyfin' }];
+  await ui.rmChoose('jellyfin');
+  ok(ui.saved && ui.saved.id === 'org.jellyfin.webos' && ui.saved.type === 'app', 'the shortcut saves the installed Jellyfin app');
+  ui.installed.push({ id: 'org.litefin.app', title: 'Litefin' });
+  await ui.rmChoose('jellyfin');
+  ok(ui.view === 'remapapps' && ui.rmList.map(a => a.title).join(',') === 'Jellyfin,Litefin', 'multiple Jellyfin clients can be selected');
+  ui.view = 'remapact';
+  ui.installed = [{ id: 'netflix' }];
+  await ui.rmChoose('jellyfin');
+  ok(ui.message === 'No Jellyfin client is installed', 'the shortcut reports when no client is installed');
+
   const mod = req('remap'),
     hook = req('inputhook');
   const BINDS = path.join(process.env.CYTV_HOOK_CFG, 'keybinds.json');

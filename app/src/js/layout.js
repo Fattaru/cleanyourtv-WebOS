@@ -19,6 +19,22 @@ function refreshTop() {
     if (rows[0][c]) rows[0][c].classList.add('f');
   }
 }
+function shortcutTile(o, unified) {
+  var el = document.createElement('div'),
+    label = barLabel(o);
+  el._o = o;
+  if (unified) {
+    el.className = 'tile shortcut';
+    el.setAttribute('data-app-name', label);
+    el.innerHTML = svg(o.icon);
+  } else {
+    el.className = 'pill';
+    el.innerHTML = svg(o.icon) + '<span></span>';
+    el.lastChild.textContent = label;
+  }
+  hit(el);
+  return el;
+}
 function rebuild(animate) {
   var rects = {};
   if (animate && moving) {
@@ -29,70 +45,83 @@ function rebuild(animate) {
       }
     }
   }
-  var by = {};
-  apps.forEach(function (a) {
-    by[a.id] = a;
-  });
-  var di = dockIds(),
-    dock = di.map(function (i) {
-      return by[i];
-    });
-  var rest = gridApps();
-  var oldE = rows[r] && rows[r][c],
-    keep = moving || (oldE && oldE._a ? oldE._a.id : null);
-  if (oldE) oldE.classList.remove('f');
+  var old = rows[r] && rows[r][c],
+    unified = sourcesOnly(),
+    keep = unified ? moving || quietKey(old) : moving || (old && old._a && old._a.id);
+  if (old) old.classList.remove('f');
   var dk = $('dock'),
     gd = $('grid'),
-    bar = $('bar');
+    bar = $('bar'),
+    g;
   dk.textContent = '';
   gd.textContent = '';
-  var tb;
-  if (!moving) {
+  if (unified) {
+    TOPBAR = null;
     bar.textContent = '';
-    tb = shownBar()
-      .concat([{ label: 'Customise', icon: 'edit', action: 'customize', fixed: true }])
-      .map(function (o) {
-        var p = document.createElement('div');
-        p.className = 'pill';
-        p._o = o;
-        p.innerHTML = svg(o.icon) + '<span></span>';
-        p.lastChild.textContent = barLabel(o);
-        hit(p);
-        bar.appendChild(p);
-        return p;
-      });
     drawCards();
+    rows = [];
+    g = quietTiles(false).map(function (cell) {
+      var el = cell.app ? tile(cell.app) : shortcutTile(cell.shortcut, true);
+      el.classList.remove('moving');
+      return el;
+    });
   } else {
-    tb = Array.prototype.slice.call(bar.children);
+    if (!moving) {
+      bar.textContent = '';
+      TOPBAR = homeShortcuts().map(function (o) {
+        var el = shortcutTile(o, false);
+        bar.appendChild(el);
+        return el;
+      });
+      drawCards();
+    } else TOPBAR = Array.prototype.slice.call(bar.children);
+    var by = {};
+    apps.forEach(function (a) {
+      by[a.id] = a;
+    });
+    var d = dockIds().map(function (id) {
+      var el = tile(by[id]);
+      dk.appendChild(el);
+      fit(el, true);
+      return el;
+    });
+    g = gridApps().map(tile);
+    var top = TOPBAR.concat(cardTargets());
+    placeShelf(d.length);
+    rows = [top, d.length ? d : top];
   }
-  var d = dock.map(function (a) {
-    var t = tile(a);
-    dk.appendChild(t);
-    fit(t, true);
-    return t;
+  g.forEach(function (el) {
+    gd.appendChild(el);
+    fit(el, false);
   });
-  var g = rest.map(function (a) {
-    var t = tile(a);
-    gd.appendChild(t);
-    fit(t, false);
-    return t;
-  });
-  TOPBAR = tb;
-  var top = tb.concat(cardTargets());
-  placeShelf(d.length);
-  rows = [top, d.length ? d : top];
   for (var i = 0; i < g.length; i += TH.cols) rows.push(g.slice(i, i + TH.cols));
-  var nr = Math.min(r, rows.length - 1),
-    nc = c;
-  if (keep && tiles[keep]) {
-    var p = posOf(tiles[keep]);
-    if (p) {
-      nr = p[0];
-      nc = p[1];
-    }
+  var nr = unified && !old ? 0 : Math.min(r, rows.length - 1),
+    nc = c,
+    kept = unified
+      ? g.filter(function (el) {
+          return quietKey(el) === keep;
+        })[0]
+      : tiles[keep],
+    resumed =
+      unified &&
+      !moving &&
+      quietResumeKey &&
+      g.filter(function (el) {
+        return quietKey(el) === quietResumeKey;
+      })[0];
+  if (resumed) {
+    kept = resumed;
+    quietResumeKey = '';
+  }
+  var pos = kept && posOf(kept);
+  if (pos) {
+    nr = pos[0];
+    nc = pos[1];
   }
   setFocus(nr, nc, true);
-  if (moving && tiles[moving]) tiles[moving].classList.add('moving');
+  if (moving && kept) {
+    kept.classList.add('moving');
+  }
   markRunning();
   if (animate && moving) {
     var animating = [];
@@ -129,6 +158,7 @@ function rebuild(animate) {
 
 var moving = null;
 function startMoving(id) {
+  if (sourcesOnly()) return startQuietMove('app:' + id);
   while (stack.length) backMenu();
   if (cfg.sort !== 'custom') {
     cfg.sort = 'custom';
@@ -145,6 +175,7 @@ function startMoving(id) {
 }
 function stopMoving() {
   if (!moving) return;
+  if (sourcesOnly()) return stopQuietMove(false);
   var id = moving;
   moving = null;
   if (tiles[id]) tiles[id].classList.remove('moving');
@@ -300,9 +331,14 @@ function readRunning() {
   );
 }
 function load() {
-  readRunning();
+  var revision = quietRevision,
+    quiet = sourcesOnly(),
+    readDots = !quiet || cfg.runDots === true;
+  if (quiet && (moving || quietSaving)) return;
+  if (readDots) readRunning();
   api('/api/apps')
     .then(function (x) {
+      if (revision !== quietRevision || (sourcesOnly() && moving)) return;
       if (x.version && oldSvc(x.version) && !warned) {
         warned = true;
         toast('The service (' + x.version + ') is older than this launcher needs: update it in the CleanYourTV manager');
@@ -313,16 +349,20 @@ function load() {
       });
       var sig = JSON.stringify([
         x.apps.map(function (a) {
-          return a.input ? [a.id, a.title, a.off] : [a.id, !!a.removable, a.iv || 0, a.it ? 1 : 0];
+          return a.input ? [a.id, a.title, a.off] : [a.id, a.title, !!a.removable, a.iv || 0, a.it ? 1 : 0];
         }),
         x.config,
+        x.tuner === true,
         rank,
         x.icons === true,
         x.cardPacks,
       ]);
       retryTileIcons();
       if (typeof x.stamp === 'number') appsStamp = x.stamp;
-      if (sig === lastSig) return;
+      if (sig === lastSig) {
+        refreshHomeInputs();
+        return;
+      }
       lastSig = sig;
       apps = x.apps.map(function (a) {
         return a.input
@@ -330,6 +370,7 @@ function load() {
           : { id: a.id, title: a.title, removable: !!a.removable, iv: a.iv || 0, it: a.it ? 1 : 0 };
       });
       cfg = x.config || {};
+      if (!readDots && cfg.runDots === true) readRunning();
       var options = cfg.options || {};
       setCardsIdleMinutes(options.cardsIdleDim !== false ? options.cardsIdleMinutes || 3 : 0);
       iconsOn = x.icons === true;
@@ -337,6 +378,7 @@ function load() {
       tunerOn = x.tuner === true; // the service found LG's own Live TV (the tuner): Customise can offer a TV button
       useLang(cfg.lang);
       applyTheme(cfg.theme);
+      refreshHomeInputs();
       if (liveOn())
         apps.push({ id: '__live', title: t('Live TV'), iv: (x.liveIcon && x.liveIcon.iv) || 0, it: x.liveIcon && x.liveIcon.it ? 1 : 0 });
       store();
@@ -352,9 +394,31 @@ function load() {
       setTimeout(load, 3000);
     });
 }
+var askingHomeInputs = false,
+  homeInputsAt = 0;
+function refreshHomeInputs(maxAge) {
+  if (!sourcesOnly() || askingHomeInputs || (maxAge && Date.now() - homeInputsAt < maxAge)) return;
+  askingHomeInputs = true;
+  api('/api/inputs').then(
+    function (reply) {
+      askingHomeInputs = false;
+      if (!sourcesOnly() || moving || !reply || !Array.isArray(reply.devices)) return;
+      homeInputsAt = Date.now();
+      var inputs = sourceButtons(reply.devices);
+      if (JSON.stringify(inputs) === JSON.stringify(homeInputs)) return;
+      homeInputs = inputs;
+      storeSoon();
+      rebuild();
+    },
+    function () {
+      askingHomeInputs = false;
+    }
+  );
+}
 
 var refreshT = 0,
-  refreshT2 = 0;
+  refreshT2 = 0,
+  homeShownAt = 0;
 /* a new app shows up by itself: the service raises a stamp whenever the list of apps changes (an app installed from the Homebrew
    Channel or the LG store, or removed). It is checked every 5 seconds, also when the page was not told that Home is back (Back from
    another app on webOS 6). Nothing is drawn again while the stamp stays the same. */
@@ -362,6 +426,7 @@ var appsStamp = null;
 setInterval(function () {
   /* not while Live TV plays or a tile is being moved: the next check picks the change up */
   if (appsStamp === null || (window.LIVE && LIVE.on) || moving) return;
+  if (!document.hidden) refreshHomeInputs(20000);
   api('/api/apps/stamp').then(
     function (x) {
       if (x && typeof x.cardsIdleMinutes === 'number') setCardsIdleMinutes(x.cardsIdleMinutes);
@@ -373,9 +438,19 @@ setInterval(function () {
     function () {}
   );
 }, 5000);
-function refreshSoon() {
+function refreshHome() {
+  var now = Date.now();
+  // Visibility and webOSRelaunch can both announce the same return to Home.
+  if (!sourcesOnly() || now - homeShownAt >= 750) {
+    homeShownAt = now;
+    load();
+  }
   clearTimeout(refreshT);
   clearTimeout(refreshT2);
-  refreshT = setTimeout(load, 1800);
-  refreshT2 = setTimeout(load, 4500);
+  function retry() {
+    // With a change stamp, Quiet Home can wait for an actual app change.
+    if (!sourcesOnly() || appsStamp === null || appSort() === 'usage') load();
+  }
+  refreshT = setTimeout(retry, 1800);
+  refreshT2 = setTimeout(retry, 4500);
 }

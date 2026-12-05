@@ -20,6 +20,10 @@ without a name works the same. The name has its own text for about a hundred key
 button with no name (one added before names existed) shows its name if its code is one seen on a real TV, otherwise its number until you
 add it again.
 
+For a remote with a Rakuten button, use **Add a button** and press the physical **Rakuten** key. When the TV identifies it by name,
+**Open Jellyfin** offers the installed Jellyfin, Litefin or Moonfin client. If several are installed, choose which one to open.
+If the TV supplies only a button number, use **Open an app** to select your client.
+
 Choose a button in the list to change what it does or to give it back to LG. Your saved buttons are still listed while the feature is off.
 **Give every button back to LG** removes them all, after a confirmation. Up to 12 buttons can be remapped.
 

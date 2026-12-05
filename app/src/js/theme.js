@@ -19,7 +19,17 @@ var TH0 = {
   themeStrip = null /* the page strip's look and place in this theme (addons.js); null: the defaults */,
   lastTheme = null,
   themeKeys = [],
-  themeAttrs = ['data-theme', 'data-bar', 'data-labels', 'data-clock', 'data-grid', 'data-galign', 'data-cstyle', 'data-cards'];
+  themeAttrs = [
+    'data-theme',
+    'data-bar',
+    'data-labels',
+    'data-clock',
+    'data-grid',
+    'data-galign',
+    'data-cstyle',
+    'data-cards',
+    'data-home',
+  ];
 function applyTheme(t) {
   var st = document.documentElement.style,
     b = document.body,
@@ -77,7 +87,7 @@ function applyTheme(t) {
     overlayH: t.overlayH || 510,
     glow: t.glowRgb || '',
     focusIcon: t.focusIcon === true,
-    slots: t.slots || [],
+    slots: sourcesOnly() ? [] : t.slots || [],
     shelfDock: t.shelf || null,
     dockBottom: !!t.dockBottom,
   };
@@ -117,7 +127,7 @@ function applyShelfPref() {
     b = document.body;
   b.setAttribute('data-shelf', hide ? 'off' : '');
   /* only reposition the dock in plain 'below' mode with a top-anchored dock */
-  var canMove = hide && lastTheme && !TH.dockBottom && !TH.push && !TH.overlay;
+  var canMove = hide && lastTheme && !sourcesOnly() && !TH.dockBottom && !TH.push && !TH.overlay;
   if (!canMove) {
     if (lastTheme && lastTheme.vars) {
       var st2 = document.documentElement.style;
@@ -152,6 +162,7 @@ function applyShelfPref() {
 }
 
 function setFocus(nr, nc, first) {
+  if (!first) quietResumeKey = '';
   var old = rows[r] && rows[r][c];
   if (old) old.classList.remove('f');
   r = nr;
@@ -166,8 +177,9 @@ function setFocus(nr, nc, first) {
   if (n.textContent !== nm) n.textContent = nm;
   if (first) glowNow(e);
   else glowSoon(e);
-  var sh = 0;
-  if (TH.push) {
+  var sh = 0,
+    unified = sourcesOnly();
+  if (!unified && TH.push) {
     /* the grid sits under the dock: focusing it scrolls everything up (the dock stops at its 'up' position) and the grid fades in */
     document.body.classList.toggle('grid-open', r >= 2);
     var ps = 0;
@@ -180,7 +192,7 @@ function setFocus(nr, nc, first) {
     $('grid').style.transform = '';
     return;
   }
-  if (TH.overlay) {
+  if (!unified && TH.overlay) {
     /* the grid is an overlay above the dock: it opens when the focus goes down into it and scrolls on its own */
     document.body.classList.toggle('grid-open', r >= 2);
     var gs = 0;
@@ -190,7 +202,9 @@ function setFocus(nr, nc, first) {
     return;
   }
   $('grid').style.transform = '';
-  if (r >= 2) {
+  if (unified) {
+    sh = Math.min(0, TH.viewH - 54 - TH.gt - r * (TH.tileH + TH.gapY) - TH.tileH);
+  } else if (r >= 2) {
     var gr = rows.length - 2,
       gt = TH.gt;
     sh = Math.min(0, Math.max(50 - (gt + (r - 2) * (TH.tileH + TH.gapY)), TH.viewH - 54 - (gt + gr * TH.tileH + (gr - 1) * TH.gapY)));
@@ -246,7 +260,7 @@ function mapCol(from, to, col) {
 /* the column an Up or Down lands on: between two app rows of the grid the same column (clamped to a shorter row, so app 2 of a row of 10
    goes to the second of the next row), elsewhere (dock, top row) the proportional one */
 function vertCol(from, to, fromLen, toLen, col) {
-  return from >= 2 && to >= 2 ? Math.min(col, toLen - 1) : mapCol(fromLen, toLen, col);
+  return sourcesOnly() || (from >= 2 && to >= 2) ? Math.min(col, toLen - 1) : mapCol(fromLen, toLen, col);
 }
 function posOf(e) {
   for (var i = 0; i < rows.length; i++) {

@@ -355,6 +355,11 @@ function fit(d, dock) {
   d.classList.remove('fill');
   d.classList.remove('logo');
   d.style.background = '';
+  // Quiet Home fits app icons above the caption; only explicit full-tile artwork covers the tile.
+  if (typeof sourcesOnly === 'function' && sourcesOnly()) {
+    if (d._it) d.classList.add('fill');
+    return;
+  }
   /* a picture of your own shown as Full tile (the App icons add-on): it covers the tile, its middle kept, in the dock and the grid alike */
   if (d._it) {
     d.classList.add('fill');

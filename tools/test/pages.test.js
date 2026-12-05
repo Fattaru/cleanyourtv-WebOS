@@ -6,6 +6,151 @@ const fs = require('fs'),
 const { root, ok, run } = require('./lib');
 
 run(async () => {
+  const configSource = fs.readFileSync(path.join(root, 'app/src/js/config.js'), 'utf8');
+  let simple = true;
+  const opened = [];
+  const storage = {};
+  const launcherContext = {
+    document: { body: { getAttribute: () => (simple ? 'sources' : null) } },
+    cfg: { options: { liveTv: false } },
+    tunerOn: true,
+    launch: id => opened.push(id),
+    inputsMenu: () => opened.push('inputs'),
+    addAppsMenu: () => opened.push('addApps'),
+    localStorage: {
+      getItem: key => storage[key],
+      setItem: (key, value) => {
+        storage[key] = value;
+      },
+    },
+    DEFAULTS: { topbar: [{ action: 'inputs' }, { action: 'live' }], dock: ['netflix', 'disney'] },
+    TH: { dockN: 3 },
+    addonBar: [{ action: 'addon' }],
+  };
+  vm.runInNewContext(configSource, launcherContext);
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'app/src/js/quiet-grid.js'), 'utf8'), launcherContext);
+  ok(
+    launcherContext
+      .homeShortcuts()
+      .map(o => o.app || o.action)
+      .join(',') === 'com.webos.app.livetv,inputs,addApps',
+    'a quiet Home offers the LG tuner even with IPTV disabled'
+  );
+  launcherContext.homeInputs = launcherContext.sourceButtons([
+    { appId: 'hdmi4', port: 4, label: 'HDMI 4' },
+    { appId: 'hdmi2', port: 2, label: 'Console' },
+    { appId: 'com.webos.app.livetv', tuner: true },
+    { appId: 'hdmi1', port: 1, label: 'HDMI 1' },
+    { appId: 'hdmi2', port: 2 },
+  ]);
+  ok(launcherContext.homeInputs.map(o => o.label).join(',') === 'HDMI 1,HDMI 2,HDMI 4', 'all HDMI inputs appear once and in port order');
+  launcherContext.homeShortcuts().forEach(shortcut => launcherContext.act({ _o: shortcut }));
+  ok(
+    opened.join(',') === 'com.webos.app.livetv,hdmi1,hdmi2,hdmi4,addApps',
+    'the quiet Home shortcuts launch the sources directly or open Add apps'
+  );
+  launcherContext.readQuietFocus();
+  ok(launcherContext.quietResumeKey === 'input:hdmi4', 'Home remembers the last launched source and skips the Add tiles control');
+  launcherContext.homeInputs = [];
+  launcherContext.cfg.theme = { home: { dockApps: ['netflix', 'prime', 'jellyfin'], hiddenApps: ['disney'] } };
+  launcherContext.apps = ['prime', 'netflix', 'jellyfin', 'disney', 'plex'].map(id => ({ id, title: id }));
+  launcherContext.apps.push({ id: 'hdmi1', input: 1 });
+  ok(
+    !launcherContext.showHomeApp({ id: '__live' }) &&
+      !launcherContext.showHomeApp({ id: 'com.webos.app.livetv' }) &&
+      !launcherContext.showHomeApp({ id: 'hdmi1', input: 1 }) &&
+      !launcherContext.showHomeApp({ id: 'disney' }) &&
+      launcherContext.showHomeApp({ id: 'jellyfin' }),
+    'sources do not appear again in the app tiles'
+  );
+  ok(launcherContext.dockIds().join(',') === 'netflix,prime,jellyfin', 'the quiet Home uses its favourites in place of the standard dock');
+  launcherContext.cfg.dock = ['plex'];
+  ok(launcherContext.dockIds().join(',') === 'plex', 'the quiet Home keeps a customised dock');
+
+  let addMenu, sortMenu;
+  Object.assign(launcherContext, {
+    t: text => text,
+    barLabel: shortcut => shortcut.label,
+    openBuilt: (title, build) => {
+      addMenu = { title, items: build() };
+    },
+    openMenu: (title, items) => {
+      sortMenu = { title, items };
+    },
+    closeMenus() {},
+    rebuild() {},
+    saveCfg: () => Promise.resolve(),
+    hiddenIds: () => [],
+  });
+  const menuSource = fs.readFileSync(path.join(root, 'app/src/js/menus.js'), 'utf8');
+  vm.runInNewContext(
+    menuSource.slice(menuSource.indexOf('function addAppsMenu('), menuSource.indexOf('function dockMenu(')),
+    launcherContext
+  );
+  launcherContext.addAppsMenu();
+  addMenu.items.find(item => item.label === 'LG Content Store').fn();
+  ok(opened[opened.length - 1] === 'com.webos.app.discovery', 'Add tiles can open the LG Content Store');
+  const layout = () =>
+    launcherContext
+      .quietTiles(false)
+      .map(tile => tile.key)
+      .join(',');
+  launcherContext.homeInputs = launcherContext.sourceButtons([
+    { appId: 'hdmi2', port: 2 },
+    { appId: 'hdmi1', port: 1 },
+  ]);
+  const initial = layout();
+  ok(
+    initial === 'action:live,app:plex,app:jellyfin,app:netflix,app:prime,input:hdmi1,input:hdmi2,action:addApps',
+    'Quiet Home defaults to Live TV, all apps, inputs in port order, then Add tiles'
+  );
+  addMenu.items.find(item => item.label === 'Sort tiles').fn();
+  ok(
+    sortMenu.title === 'Sort tiles' &&
+      sortMenu.items.map(item => item.label).join(',') === 'Live TV,plex,jellyfin,netflix,prime,HDMI 1,HDMI 2,Add tiles',
+    'the sort menu lists visible tiles in display order'
+  );
+  launcherContext.toast = () => {};
+  sortMenu.items[0].fn();
+  launcherContext.quietMoveTo('app:netflix');
+  ok(layout().indexOf('app:netflix,action:live') >= 0, 'moving a source inserts it among app tiles');
+  launcherContext.stopQuietMove(true);
+  ok(layout() === initial, 'cancelling a move restores the previous layout');
+  launcherContext.moving = 'action:live';
+  launcherContext.quietMoveTo('app:netflix');
+  launcherContext.stopQuietMove(false);
+  const arranged = layout();
+  ok(arranged !== initial && arranged === launcherContext.cfg.quietLayout.order.join(','), 'the confirmed order is saved');
+  launcherContext.setQuietHidden('action:live', true);
+  ok(layout().indexOf('action:live') < 0, 'a source can be removed from Home');
+  launcherContext.addAppsMenu();
+  const restore = addMenu.items.find(item => item.label === 'Live TV');
+  ok(!!restore, 'the removed tile is offered in Add tiles');
+  restore.fn();
+  ok(layout() === arranged, 'restoring a source places it back in the saved order');
+  launcherContext.setQuietHidden('input:hdmi1', true);
+  launcherContext.resetQuietOrder();
+  ok(
+    layout().startsWith('action:live,app:plex,') && launcherContext.quietSettings().hidden.join(',') === 'input:hdmi1',
+    'restoring the default order keeps hidden tiles hidden'
+  );
+  launcherContext.quietTiles(false).forEach(tile => launcherContext.setQuietHidden(tile.key, true));
+  ok(layout() === 'action:addApps', 'the add tile stays available when all tiles have been removed');
+  launcherContext.cfg.quietLayout = undefined;
+  launcherContext.homeInputs = [];
+  launcherContext.tunerOn = false;
+  ok(launcherContext.homeShortcuts()[0].action === 'inputs', 'a quiet Home always offers Inputs');
+  launcherContext.cfg.options.liveTv = true;
+  ok(launcherContext.homeShortcuts()[0].action === 'live', 'IPTV is the Live TV shortcut when the LG tuner is unavailable');
+  simple = false;
+  ok(
+    launcherContext
+      .homeShortcuts()
+      .map(o => o.action)
+      .join(',') === 'inputs,live,addon,customize',
+    'a standard Home retains the normal customisable shortcuts'
+  );
+
   const cardsSource = fs.readFileSync(path.join(root, 'app', 'src', 'js', 'cards.js'), 'utf8');
   const mdiScripts = [];
   let mdiRedraws = 0;
