@@ -387,6 +387,7 @@ function load() {
       if (!perfReady) {
         perfReady = true;
         perfMark('launcher ready ' + Math.round(performance.now()));
+        hideQuietHomePointer();
       }
     })
     .catch(function () {

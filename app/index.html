@@ -8674,6 +8674,7 @@ function load() {
       if (!perfReady) {
         perfReady = true;
         perfMark('launcher ready ' + Math.round(performance.now()));
+        hideQuietHomePointer();
       }
     })
     .catch(function () {
@@ -8879,6 +8880,7 @@ function pointerShow(on) {
 }
 document.addEventListener('cursorStateChange', function (ev) {
   pointerShow(ev.detail && ev.detail.visibility);
+  hideQuietHomePointer();
 });
 document.addEventListener('mousemove', function (ev) {
   if (quietHomePointerOff()) return;
@@ -8920,6 +8922,11 @@ function pointerKeyPress(k) {
   pointerLive = false;
 }
 function launcherKeyDown(e, k) {
+  if (k === 38 && Date.now() < quietPointerUpUntil) {
+    quietPointerUpUntil = 0;
+    e.preventDefault();
+    return;
+  }
   seenActivity();
   /* a right-to-left layout: Left moves to what is on the left, which is the next tile in the row (Live TV keeps left-to-right) */
   if (rtl() && !LIVE.on && (k === 37 || k === 39)) k = 76 - k;
@@ -9066,6 +9073,48 @@ document.addEventListener('keyup', function (e) {
 
 function quietHomePointerOff() {
   return sourcesOnly() && !stack.length && !LIVE.on && !PAGER.on && !CS.on;
+}
+var quietPointerUpUntil = 0,
+  quietPointerLastRequest = 0,
+  quietPointerEnabled = null;
+function quietPointerOnReturn() {
+  if (document.hidden || !quietHomePointerOff()) return;
+  // A hidden launcher can miss cursorStateChange while another app has focus.
+  try {
+    var cursor = webOSSystem.cursor;
+    if (cursor && typeof cursor.visibility === 'boolean') pointerShown = cursor.visibility;
+  } catch (e) {}
+  hideQuietHomePointer();
+}
+function hideQuietHomePointer() {
+  if (document.hidden || !pointerShown || !quietHomePointerOff() || moving || !rows[r] || !rows[r][c]) return;
+  if (quietPointerEnabled === null) {
+    quietPointerEnabled = false;
+    api('/api/quiet-hide-pointer')
+      .then(function (reply) {
+        if (reply && reply.enabled === true) {
+          quietPointerEnabled = true;
+          hideQuietHomePointer();
+        }
+      })
+      .catch(function () {});
+    return;
+  }
+  if (!quietPointerEnabled) return;
+  var now = Date.now();
+  if (now - quietPointerLastRequest < 900) return;
+  quietPointerLastRequest = now;
+  // webOS hides its cursor before delivering UP. Ignore that one key so the grid stays on the selected tile.
+  var until = now + 850;
+  quietPointerUpUntil = until;
+  function release() {
+    if (quietPointerUpUntil === until) quietPointerUpUntil = 0;
+  }
+  api('/api/quiet-hide-pointer', {}).then(function (reply) {
+    if (reply && reply.enabled === false) quietPointerEnabled = false;
+    if (!reply || !reply.done) release();
+    logLine('quiet pointer ' + (reply && reply.done ? 'sent' : 'skipped') + ' request_ms=' + (Date.now() - now));
+  }, release);
 }
 // When LG is still in pointer mode, a press of OK arrives as a mouse button.
 // Route it to the focused tile, including long OK, and ignore the cursor's position.
@@ -9251,11 +9300,13 @@ document.addEventListener('webOSRelaunch', function () {
   }
   csSearchEnd();
   if (PAGER.on && !(p && (p.live || p.page))) PAGER.home(); /* Home pressed: back to the first page */
+  if (!p || !(p.inputs || p.guide || p.live || p.page)) quietPointerOnReturn();
   refreshHome();
   wantInputs(PAGER.load());
 });
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) {
+    quietPointerUpUntil = 0;
     if (guarded()) {
       liveBlip = true;
       logLine('launcher hidden right after a Live TV launch: Live TV stays on');
@@ -9272,6 +9323,7 @@ document.addEventListener('visibilitychange', function () {
     if (liveBlip && LIVE.on) LIVE.exit();
     liveBlip = false;
     pageOnShow(); /* before the refresh below, which keeps the page busy for most of a second */
+    quietPointerOnReturn();
     refreshHome();
     WALL.shown();
     SCENES.shown();

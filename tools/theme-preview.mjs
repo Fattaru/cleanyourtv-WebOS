@@ -28,7 +28,7 @@ const theme = require(path.join(ROOT, 'helper', 'theme.js')).create({ config: re
 const NAMES = ['Streaming', 'Video', 'Music', 'Photos', 'Games', 'Browser', 'News', 'Weather', 'Sports', 'Movies', 'Kids', 'Radio', 'Podcasts', 'Maps', 'Cooking', 'Fitness', 'Calendar', 'Notes', 'Files', 'Camera', 'Settings', 'Store'];
 const quiet = id === 'quiet-home';
 const apps = quiet ? quietApps : NAMES.map((n, i) => ({ id: 'app.' + i, title: n, hue: (i * 47) % 360 }));
-let savedLayout, appRequests = 0, inputRequests = 0;
+let savedLayout, appRequests = 0, inputRequests = 0, pointerEnabled = false, pointerRequests = 0;
 const svg = a => `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" fill="hsl(${a.hue},62%,46%)"/><circle cx="128" cy="116" r="54" fill="rgba(255,255,255,.88)"/><text x="128" y="205" font-family="Helvetica,Arial,sans-serif" font-size="40" font-weight="700" text-anchor="middle" fill="#fff">${a.title.slice(0, 6)}</text></svg>`;
 const page = fs.readFileSync(path.join(ROOT, 'app', 'index.html'), 'utf8').replace('<script>', '<script>window.webOSSystem={launchParams:"{}"};', 1);
 const body = req => new Promise(res => { let b = ''; req.on('data', c => b += c); req.on('end', () => { try { res(JSON.parse(b || '{}')); } catch (_) { res({}); } }); });
@@ -40,6 +40,11 @@ const srv = http.createServer(async (q, r) => {
   if (u.startsWith('/api/theme/')) return theme.handle(q, r, u, body);
   if (u === '/api/config' && q.method === 'POST' && quiet) { savedLayout = (await body(q)).quietLayout; return j({ returnValue: true }); }
   if (u === '/api/apps/stamp') return j({ stamp: 1 });
+  if (u === '/api/quiet-hide-pointer') {
+    if (q.method === 'GET') return j({ enabled: pointerEnabled });
+    pointerRequests++;
+    return j({ done: pointerEnabled });
+  }
   if (u === '/api/apps') {
     appRequests++;
     return j({ apps: apps.map(a => ({ id: a.id, title: a.title })), tuner: quiet, stamp: 1, config: { dock: quiet ? undefined : apps.slice(0, 6).map(a => a.id), quietLayout: savedLayout, theme: theme.resolved(), lang: quiet ? 'de' : '' }, usage: Object.fromEntries(apps.map((a, i) => [a.id, 1000 - i])), version: '9.9.9' });
@@ -201,6 +206,26 @@ try {
     });
     if (focus.result.result.value !== 'Jellyfin') throw new Error('Home did not restore the last launched tile');
     console.log('Quiet Home: default order restored and Jellyfin focused after reload');
+    await focusTile('HDMI 2');
+    pointerEnabled = true;
+    await send('Runtime.evaluate', {
+      expression: 'quietPointerEnabled = null; pointerShown = false; webOSSystem.cursor = {visibility:true}; document.dispatchEvent(new Event("visibilitychange")); document.dispatchEvent(new Event("webOSRelaunch"));',
+    });
+    for (let i = 0; i < 10 && !pointerRequests; i++) await sleep(30);
+    if (pointerRequests !== 1) throw new Error('Quiet Home did not request native cursor hiding once');
+    await key(38, 'ArrowUp');
+    const afterHide = await send('Runtime.evaluate', {
+      expression: 'quietKey(rows[r][c])',
+      returnByValue: true,
+    });
+    if (afterHide.result.result.value !== 'input:hdmi2') throw new Error('The UP used to hide the cursor moved the focus');
+    await key(38, 'ArrowUp');
+    const afterArrow = await send('Runtime.evaluate', {
+      expression: 'quietKey(rows[r][c])',
+      returnByValue: true,
+    });
+    if (afterArrow.result.result.value === 'input:hdmi2') throw new Error('Quiet Home swallowed the next regular UP key');
+    console.log('Quiet Home: the synthetic UP is ignored once; the next UP moves focus');
   }
   await key(40, 'ArrowDown'); await shot('grid'); await key(38, 'ArrowUp');
   await send('Runtime.evaluate', { expression: "openMenu('Customise',[{label:'Edit the top buttons'},{label:'Add a button'},{label:'Hidden apps',sub:'2'}]);0" }); await shot('menu');

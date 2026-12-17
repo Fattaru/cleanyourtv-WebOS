@@ -12,7 +12,9 @@ const PICKER = 'com.cleanyourtv.picker';
 function create(ctx) {
   const { config, luna, profile } = ctx;
   const inputhook = ctx.inputhook || require('./inputhook');
-  let pickerShownAt = 0;
+  const quietPointerFlag = P.D + '/quiet-hide-pointer';
+  let pickerShownAt = 0,
+    lastPointerHide = 0;
 
   const keyCode = () => String(config.keys().input || '241');
   // the voice key belongs to us only while voice is installed and on; the Guide key only while Live TV or the TV guide (LG tuner) is on and a key was learned
@@ -52,6 +54,22 @@ function create(ctx) {
   const refocus = ctx.refocus || picker.makeRefocus(luna);
 
   async function handle(req, res, u) {
+    if (u === '/api/quiet-hide-pointer') {
+      const enabled = fs.existsSync(quietPointerFlag) && !fs.existsSync(P.DISABLE);
+      if (req.method === 'GET') return web.json(res, { enabled });
+      if (req.method !== 'POST') return web.json(res, { error: 'POST only' }, 405);
+      if (!enabled) return web.json(res, { done: false, enabled: false });
+      const theme = ctx.feature('theme');
+      if (!theme || theme.resolved().attrs.home !== 'sources') return web.json(res, { done: false });
+      const now = Date.now();
+      if (now - lastPointerHide < 750) return web.json(res, { done: false });
+      lastPointerHide = now;
+      const wait = { wait: 250, timeout: 350 };
+      const front = await luna('luna://com.webos.applicationManager/getForegroundAppInfo', {}, wait);
+      if (!front || front.appId !== 'com.webos.app.home') return web.json(res, { done: false });
+      const result = await luna('luna://com.webos.service.networkinput/sendSpecialKey', { key: 'UP' }, wait);
+      return web.json(res, { done: !!result && result.returnValue === true });
+    }
     if (u === '/api/refocus') {
       if (req.method !== 'POST') return web.json(res, { error: 'POST only' }, 405);
       if (!profile.get().wakeRefocus) return web.json(res, { done: false, reason: 'not needed on this TV' });
@@ -99,7 +117,7 @@ function create(ctx) {
 
   return {
     name: 'inputkey',
-    paths: ['/api/log', '/api/refocus'],
+    paths: ['/api/log', '/api/refocus', '/api/quiet-hide-pointer'],
     handle,
     start,
     // for the manager

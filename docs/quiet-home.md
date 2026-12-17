@@ -2,7 +2,15 @@
 
 Quiet Home puts LG's Live TV tuner, installed apps and HDMI inputs in one grid. The initial layout starts with Live TV, followed by Netflix, Prime Video and an installed Jellyfin client when available, then other apps and HDMI inputs. Disney+ is hidden by default. Larger gaps separate the tiles, and app logos fit above their captions.
 
-Use the direction buttons and **OK** to browse the grid. Hold **OK** for **Move** or **Remove from Home**. **Add tiles** restores hidden tiles and opens the **Sort tiles** menu. Moving the Magic Remote leaves the highlighted tile in place. The normal pointer controls are available inside menus. Whether the firmware still briefly draws its system cursor has not been confirmed on hardware.
+Use the direction buttons and **OK** to browse the grid. Hold **OK** for **Move** or **Remove from Home**. **Add tiles** restores hidden tiles and opens the **Sort tiles** menu. Moving the Magic Remote leaves the highlighted tile in place. The normal pointer controls are available inside menus.
+
+## Optional Magic Remote cursor hiding
+
+On an LG OLED55C17LB running firmware 03.53.45, the cursor disappeared about half a second after returning from Netflix or Live TV and almost immediately when moving the remote over the grid. Timing may vary on other TVs.
+
+After installing both the launcher and helper from this branch, run `touch /media/developer/cleanyourtv/quiet-hide-pointer` in the TV shell to enable this feature. To disable it, run `rm -f /media/developer/cleanyourtv/quiet-hide-pointer`. Restart the TV after changing the setting.
+
+When the grid opens or the cursor appears, Quiet Home asks the helper to send one **Up** key through LG's input service. The helper checks that Home is in the foreground. The launcher ignores the first **Up** event for up to 850 ms to keep the highlighted tile in place. If the simulated key never arrives, a physical **Up** press during that interval may be ignored.
 
 ## Device tested
 

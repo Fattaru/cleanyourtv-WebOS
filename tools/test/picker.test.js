@@ -1,9 +1,41 @@
 // The Inputs picker (picker.js): kept ready where that works, switched off for good when the TV keeps closing it (issues 5 and 6), and
 // the default mode per TV (tvprofile.js).
-const { ok, req, run } = require('./lib');
+const fs = require('fs');
+const { call, ok, req, run } = require('./lib');
 const picker = req('picker');
 
 run(async () => {
+  const flag = req('paths').D + '/quiet-hide-pointer';
+  const events = [];
+  let foreground = 'netflix';
+  const makeInput = () =>
+    req('inputkey').create({
+      feature: () => ({ resolved: () => ({ attrs: { home: 'sources' } }) }),
+      luna: async (uri, payload) => {
+        if (/getForegroundAppInfo$/.test(uri)) return { appId: foreground };
+        events.push({ uri, payload });
+        return { returnValue: true };
+      },
+    });
+  const input = makeInput();
+  const cursorPath = '/api/quiet-hide-pointer';
+  ok((await call(input, cursorPath)).j.enabled === false, 'native pointer hiding starts off');
+  ok(!(await call(input, cursorPath, 'POST')).j.done && events.length === 0, 'disabled pointer hiding sends no key');
+  fs.writeFileSync(flag, '');
+  ok((await call(input, cursorPath)).j.enabled === true, 'the TV can opt in to native pointer hiding');
+  ok(!(await call(input, cursorPath, 'POST')).j.done && events.length === 0, 'native pointer hiding leaves other apps alone');
+  foreground = 'com.webos.app.home';
+  const inputAtHome = makeInput();
+  ok(
+    (await call(inputAtHome, cursorPath, 'POST', { key: 'POWER' })).j.done &&
+      events.length === 1 &&
+      /sendSpecialKey$/.test(events[0].uri) &&
+      events[0].payload.key === 'UP',
+    'Quiet Home can dismiss the native pointer using only the fixed UP key'
+  );
+  ok(!(await call(inputAtHome, cursorPath, 'POST')).j.done && events.length === 1, 'duplicate requests send no second key');
+  fs.unlinkSync(flag);
+
   let clock = 1000,
     launches = 0,
     running = [],
